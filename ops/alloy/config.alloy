@@ -1,0 +1,37 @@
+discovery.docker "apps" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name = "label"
+    values = ["logging=nft-store"]
+  }
+}
+discovery.relabel "apps" {
+  targets = discovery.docker.apps.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "service"
+  }
+  rule {
+    target_label = "job"
+    replacement = "nft-store"
+  }
+}
+loki.source.docker "apps" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.apps.output
+  forward_to = [loki.process.apps.receiver]
+}
+loki.process "apps" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

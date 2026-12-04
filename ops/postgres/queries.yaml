@@ -1,0 +1,6 @@
+nft_outbox:
+  query: "SELECT count(*) AS pending FROM outbox WHERE sent = false"
+  metrics:
+    - pending:
+        usage: GAUGE
+        description: Number of NFT events awaiting publisher confirmation

@@ -1,0 +1,60 @@
+name: micr-cloud-deps
+services:
+  users-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: users
+      POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
+    volumes: [users-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U users -d users]
+      interval: 3s
+      retries: 30
+  nfts-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: nfts
+      POSTGRES_USER: nfts
+      POSTGRES_PASSWORD: ${NFTS_DB_PASSWORD:?Set NFTS_DB_PASSWORD}
+    ports: ['${VM_PRIVATE_IP:?Set VM_PRIVATE_IP}:5432:5432']
+    volumes: [nfts-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nfts -d nfts]
+      interval: 3s
+      retries: 30
+  rabbit:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: student
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?Set RABBIT_PASSWORD}
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      retries: 30
+  users:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/nft-users:${IMAGE_TAG:?Set commit SHA}
+    environment:
+      DATABASE_URL: postgresql://users:${USERS_DB_PASSWORD}@users-db/users
+    ports: ['${VM_PRIVATE_IP}:8001:8000']
+    depends_on:
+      users-db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      retries: 30
+  publisher:
+    image: cr.yandex/${YC_REGISTRY_ID:?Set YC_REGISTRY_ID}/nft-nfts:${IMAGE_TAG}
+    command: [python, -m, nfts.publisher]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://nfts:${NFTS_DB_PASSWORD}@nfts-db/nfts
+      AMQP_URL: amqp://student:${RABBIT_PASSWORD}@rabbit:5672/%2F
+    depends_on:
+      nfts-db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+volumes:
+  users-data:
+  nfts-data:
+  rabbit-data:

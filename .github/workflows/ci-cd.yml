@@ -1,0 +1,107 @@
+name: NFT CI and CD
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nft-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate compose
+        run: docker compose -f compose.yaml -f compose.observability.yaml config --quiet
+      - name: Unit and PostgreSQL component tests
+        run: |
+          mkdir -p evidence
+          set -o pipefail
+          docker compose -p micr-ci -f compose.yaml -f compose.test.yaml run --build --rm tests | tee evidence/tests.log
+      - name: Real HTTP chain and outbox delivery
+        run: |
+          docker compose -p micr-ci up -d --build --wait --wait-timeout 180
+          python3 scripts/smoke.py --output evidence/ci-http.json
+          docker compose -p micr-ci exec -T nfts-db psql -U nfts -d nfts -c 'SELECT sent, count(*) FROM outbox GROUP BY sent;'
+          python3 scripts/check_delivery.py --project micr-ci --smoke evidence/ci-http.json
+      - name: Collect logs
+        if: always()
+        run: docker compose -p micr-ci logs --no-color > evidence/compose.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-evidence
+          path: evidence/
+      - name: Remove isolated test environment
+        if: always()
+        run: docker compose -p micr-ci -f compose.yaml -f compose.test.yaml down -v
+  dockerhub:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DOCKERHUB_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Deliver UserService
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: users/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/nft-users:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/nft-users:${{ github.sha }}
+  yandex-image:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.YC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: cr.yandex
+          username: json_key
+          password: ${{ secrets.YC_KEYS }}
+      - name: Deliver NftService
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: nfts/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: |
+            cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-nfts:${{ github.sha }}
+  yandex-deploy:
+    needs: yandex-image
+    if: vars.YC_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy exact tested revision
+        id: deploy
+        uses: yc-actions/yc-sls-container-deploy@v5
+        with:
+          yc-sa-json-credentials: ${{ secrets.YC_KEYS }}
+          container-name: ${{ secrets.YC_CONTAINER_NAME }}
+          folder-id: ${{ secrets.YC_FOLDER_ID }}
+          revision-service-account-id: ${{ secrets.YC_SA_ID }}
+          revision-network-id: ${{ secrets.YC_NETWORK_ID }}
+          revision-image-url: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-nfts:${{ github.sha }}
+          revision-memory: 512Mb
+          revision-cores: '1'
+          revision-concurrency: '4'
+          revision-execution-timeout: '30'
+          public: 'true'
+          revision-env: |
+            DATABASE_URL=${{ secrets.YC_NFT_DATABASE_URL }}
+            USERS_URL=${{ secrets.YC_USERS_URL }}

@@ -1,0 +1,23 @@
+groups:
+  - name: nft-store
+    rules:
+      - alert: TargetDown
+        expr: up{job=~"users|nfts|users-db|nfts-db"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'Target {{ $labels.job }} is unavailable'}
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'PostgreSQL {{ $labels.job }} is unavailable'}
+      - alert: HighServerErrorRate
+        expr: sum by(service)(rate(nft_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by(service)(rate(nft_http_requests_total[5m])), 0.001) > 0.05
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: 'More than 5% of requests return 5xx'}
+      - alert: OutboxBacklog
+        expr: nft_outbox_pending > 100
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: 'NFT outbox has over 100 pending events'}

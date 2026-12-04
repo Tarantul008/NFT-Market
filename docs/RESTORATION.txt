@@ -1,0 +1,23 @@
+Восстановлено из /home/jay/Downloads/ИКБО63-23_МА.pdf до добавления CI/CD и observability.
+
+Листинг -> файл:
+2 -> mq/queues.py
+4 -> mq/workload.py
+22 -> requirements.txt
+23 -> compose.yaml
+24 -> common.py
+25 -> users/main.py
+26 -> nfts/main.py
+27 -> nfts/publisher.py
+28 -> users/Dockerfile
+29 -> nfts/Dockerfile
+32 -> tests/unit/test_models.py
+33 -> tests/unit/test_client.py
+34 -> tests/component/test_api.py
+35 -> Dockerfile.test
+36 -> compose.test.yaml
+37 -> .github/workflows/tests.yml
+
+Добавлены пустые __init__.py для пакетов. Исправлены отступы в publisher и компонентных тестах на границах страниц, соединены перенесённые Compose healthcheck и workflow-команда. Смысл исходного приложения сохранён.
+
+Исходный tests.yml позднее заменён единым ci-cd.yml. Порты контейнеров адаптированы к PORT, добавлены observability.py, метрики, JSON-логи, тесты и конфигурации инфраструктуры. Полная исходная восстановленная версия хранится отдельно в micr-restored.zip.

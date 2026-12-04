@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: NFT Store
+    folder: NFT Store
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    options:
+      path: /var/lib/grafana/dashboards

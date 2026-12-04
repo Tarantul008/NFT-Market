@@ -1,0 +1,90 @@
+name: micr
+services:
+  users-db:
+    labels: {logging: nft-store}
+    command: [postgres, -c, log_connections=on, -c, log_disconnections=on]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: users
+      POSTGRES_PASSWORD: users_lab
+    volumes:
+      - users-data:/var/lib/postgresql/data
+      - ./ops/postgres/init-monitor.sql:/docker-entrypoint-initdb.d/monitor.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U users -d users']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  nfts-db:
+    labels: {logging: nft-store}
+    command: [postgres, -c, log_connections=on, -c, log_disconnections=on]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: nfts
+      POSTGRES_USER: nfts
+      POSTGRES_PASSWORD: nfts_lab
+    volumes:
+      - nfts-data:/var/lib/postgresql/data
+      - ./ops/postgres/init-monitor.sql:/docker-entrypoint-initdb.d/monitor.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U nfts -d nfts']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  rabbit:
+    labels: {logging: nft-store}
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: student
+      RABBITMQ_DEFAULT_PASS: nft_lab
+    ports: ['127.0.0.1:5672:5672', '127.0.0.1:15672:15672']
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  users:
+    labels: {logging: nft-store}
+    build: {context: ., dockerfile: users/Dockerfile}
+    environment:
+      DATABASE_URL: postgresql://users:users_lab@users-db/users
+    ports: ['127.0.0.1:8001:8000']
+    depends_on:
+      users-db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  nfts:
+    labels: {logging: nft-store}
+    build: {context: ., dockerfile: nfts/Dockerfile}
+    environment:
+      DATABASE_URL: postgresql://nfts:nfts_lab@nfts-db/nfts
+      USERS_URL: http://users:8000
+    ports: ['127.0.0.1:8002:8000']
+    depends_on:
+      nfts-db: {condition: service_healthy}
+      users: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  publisher:
+    labels: {logging: nft-store}
+    build: {context: ., dockerfile: nfts/Dockerfile}
+    command: [python, -m, nfts.publisher]
+    restart: on-failure
+    environment:
+      DATABASE_URL: postgresql://nfts:nfts_lab@nfts-db/nfts
+      AMQP_URL: amqp://student:nft_lab@rabbit:5672/%2F
+    depends_on:
+      nfts-db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+volumes:
+  users-data:
+  nfts-data:
+  rabbit-data:

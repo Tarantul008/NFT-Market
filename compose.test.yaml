@@ -1,0 +1,9 @@
+services:
+  tests:
+    build: {context: ., dockerfile: Dockerfile.test}
+    environment:
+      USERS_TEST_DSN: postgresql://users:users_lab@users-db/users
+      NFTS_TEST_DSN: postgresql://nfts:nfts_lab@nfts-db/nfts
+    depends_on:
+      users-db: {condition: service_healthy}
+      nfts-db: {condition: service_healthy}
