@@ -80,6 +80,9 @@ jobs:
           file: nfts/Dockerfile
           push: true
           platforms: linux/amd64
+          provenance: false
+          sbom: false
+          outputs: type=image,oci-mediatypes=false
           tags: |
             cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-nfts:${{ github.sha }}
   yandex-deploy:
