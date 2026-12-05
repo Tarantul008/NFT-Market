@@ -51,16 +51,16 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Deliver UserService
+      - name: Deliver NftService
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: users/Dockerfile
+          file: nfts/Dockerfile
           push: true
           platforms: linux/amd64
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/nft-users:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/nft-users:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/nft-nfts:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/nft-nfts:${{ github.sha }}
   yandex-image:
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.YC_ENABLED == 'true'
@@ -73,18 +73,18 @@ jobs:
           registry: cr.yandex
           username: json_key
           password: ${{ secrets.YC_KEYS }}
-      - name: Deliver NftService
+      - name: Deliver UserService
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: nfts/Dockerfile
+          file: users/Dockerfile
           push: true
           platforms: linux/amd64
           provenance: false
           sbom: false
           outputs: type=image,oci-mediatypes=false
           tags: |
-            cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-nfts:${{ github.sha }}
+            cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-users:${{ github.sha }}
   yandex-deploy:
     needs: yandex-image
     if: vars.YC_DEPLOY_ENABLED == 'true'
@@ -98,13 +98,11 @@ jobs:
           container-name: ${{ secrets.YC_CONTAINER_NAME }}
           folder-id: ${{ secrets.YC_FOLDER_ID }}
           revision-service-account-id: ${{ secrets.YC_SA_ID }}
-          revision-network-id: ${{ secrets.YC_NETWORK_ID }}
-          revision-image-url: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-nfts:${{ github.sha }}
+          revision-image-url: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/nft-users:${{ github.sha }}
           revision-memory: 512Mb
           revision-cores: '1'
           revision-concurrency: '4'
           revision-execution-timeout: '30'
           public: 'true'
           revision-env: |
-            DATABASE_URL=${{ secrets.YC_NFT_DATABASE_URL }}
-            USERS_URL=${{ secrets.YC_USERS_URL }}
+            DATABASE_URL=${{ secrets.YC_DATABASE_URL }}
